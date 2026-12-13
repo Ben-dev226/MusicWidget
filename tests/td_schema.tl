@@ -1,0 +1,19 @@
+// Extrait de td_api.tl (TDLib) : les requêtes utilisées par MusicWidget.
+getOption name:string = OptionValue;
+setLogVerbosityLevel new_verbosity_level:int32 = Ok;
+setTdlibParameters use_test_dc:Bool database_directory:string files_directory:string database_encryption_key:bytes use_file_database:Bool use_chat_info_database:Bool use_message_database:Bool use_secret_chats:Bool api_id:int32 api_hash:string system_language_code:string device_model:string system_version:string application_version:string = Ok;
+setAuthenticationPhoneNumber phone_number:string settings:phoneNumberAuthenticationSettings = Ok;
+checkAuthenticationCode code:string = Ok;
+checkAuthenticationPassword password:string = Ok;
+logOut = Ok;
+close = Ok;
+loadChats chat_list:ChatList limit:int32 = Ok;
+getChat chat_id:int53 = Chat;
+getMessage chat_id:int53 message_id:int53 = Message;
+searchChatMessages chat_id:int53 topic_id:MessageTopic query:string sender_id:MessageSender from_message_id:int53 offset:int32 limit:int32 filter:SearchMessagesFilter = FoundChatMessages;
+downloadFile file_id:int32 priority:int32 offset:int53 limit:int53 synchronous:Bool = File;
+cancelDownloadFile file_id:int32 only_if_pending:Bool = Ok;
+chatListMain = ChatList;
+chatListArchive = ChatList;
+searchMessagesFilterAudio = SearchMessagesFilter;
+searchMessagesFilterDocument = SearchMessagesFilter;

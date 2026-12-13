@@ -1,0 +1,3 @@
+PySide6==6.11.1
+tdjson==1.8.72
+mutagen==1.48.1

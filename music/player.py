@@ -1,0 +1,206 @@
+"""Moteur de lecture Qt Multimedia relié au téléchargeur."""
+from PySide6.QtCore import QObject, QTimer, QUrl, Signal
+from PySide6.QtMultimedia import QAudioOutput, QMediaPlayer
+
+from music.queue import PlayQueue
+
+
+class Player(QObject):
+    track_changed = Signal(object)        # dict ou None
+    playing_changed = Signal(bool)
+    position_changed = Signal(int, int)   # position, durée (ms)
+    queue_changed = Signal()
+    status = Signal(str)
+
+    def __init__(self, db, downloader, parent=None):
+        super().__init__(parent)
+        self.db = db
+        self.downloader = downloader
+        self.queue = PlayQueue()
+        self.track = None
+        self.loaded = False
+        self._want_play = False
+        self._seek_to = 0
+        self._errors = 0
+
+        self.media = QMediaPlayer(self)
+        self.audio = QAudioOutput(self)
+        self.media.setAudioOutput(self.audio)
+        self.set_volume(db.get("volume", 80))
+        self.queue.shuffle = db.get("shuffle", False)
+        self.queue.repeat = db.get("repeat", "off")
+
+        self.media.positionChanged.connect(self._on_position)
+        self.media.durationChanged.connect(lambda _: self._on_position(self.media.position()))
+        self.media.playbackStateChanged.connect(
+            lambda s: self.playing_changed.emit(s == QMediaPlayer.PlayingState))
+        self.media.mediaStatusChanged.connect(self._on_media_status)
+        self.media.errorOccurred.connect(self._on_error)
+        downloader.playable.connect(self._on_playable)
+        downloader.failed.connect(self._on_download_failed)
+
+    # -- état ---------------------------------------------------------------
+    @property
+    def playing(self) -> bool:
+        return self.media.playbackState() == QMediaPlayer.PlayingState
+
+    @property
+    def position(self) -> int:
+        return self.media.position() if self.loaded else self._seek_to
+
+    @property
+    def duration(self) -> int:
+        if self.loaded and self.media.duration() > 0:
+            return self.media.duration()
+        return (self.track or {}).get("duration", 0) * 1000
+
+    # -- commandes ------------------------------------------------------------
+    def play_track(self, track_id: int, context: list[int] | None = None):
+        self.queue.set(context or [track_id], track_id)
+        self._load(track_id)
+
+    def _load(self, track_id, autoplay=True, position=0):
+        track = self.db.track(track_id) if track_id is not None else None
+        self.media.stop()
+        self.media.setSource(QUrl())
+        self.loaded = False
+        self.track = track
+        self._want_play = autoplay
+        self._seek_to = position
+        self.track_changed.emit(track)
+        self.queue_changed.emit()
+        self.position_changed.emit(position, self.duration)
+        if track and autoplay:
+            self.status.emit("Chargement…")
+            self.downloader.request(track)
+
+    def restore(self):
+        """Reprend le dernier morceau, en pause, sans rien télécharger."""
+        saved = self.db.last_playback()
+        if saved and self.db.track(saved["track_id"]):
+            ids = [t["track_id"] for t in self.db.tracks(limit=2000)]
+            self.queue.set(ids, saved["track_id"])
+            self._load(saved["track_id"], autoplay=False, position=saved["position"])
+
+    def toggle(self):
+        if self.playing:
+            self.pause()
+        else:
+            self.play()
+
+    def play(self):
+        if self.loaded:
+            self.media.play()
+        elif self.track:
+            self._want_play = True
+            self.status.emit("Chargement…")
+            self.downloader.request(self.track)
+        else:
+            tracks = self.db.tracks(limit=2000)
+            if tracks:
+                self.play_track(tracks[0]["track_id"], [t["track_id"] for t in tracks])
+
+    def pause(self):
+        self._want_play = False
+        self.media.pause()
+        self.save_state()
+
+    def stop(self):
+        self.save_state()
+        self._want_play = False
+        self.downloader.cancel()
+        self._seek_to = self.position
+        self.media.stop()
+        self.media.setSource(QUrl())
+        self.loaded = False
+
+    def next(self, automatic=False):
+        track_id = self.queue.next(automatic)
+        if track_id is not None:
+            self._load(track_id)
+
+    def previous(self):
+        if self.position > 3000:
+            self.seek(0)
+            return
+        track_id = self.queue.previous()
+        if track_id is not None:
+            self._load(track_id)
+
+    def seek(self, position_ms: int):
+        position_ms = max(0, min(position_ms, self.duration or position_ms))
+        if self.loaded:
+            self.media.setPosition(position_ms)
+        else:
+            self._seek_to = position_ms
+            self.position_changed.emit(position_ms, self.duration)
+
+    def set_volume(self, percent: int):
+        percent = max(0, min(100, int(percent)))
+        self.audio.setVolume(percent / 100)
+        self.db.set("volume", percent)
+
+    def toggle_shuffle(self) -> bool:
+        self.queue.set_shuffle(not self.queue.shuffle)
+        self.db.set("shuffle", self.queue.shuffle)
+        self.queue_changed.emit()
+        return self.queue.shuffle
+
+    def cycle_repeat(self) -> str:
+        mode = self.queue.cycle_repeat()
+        self.db.set("repeat", mode)
+        return mode
+
+    def save_state(self):
+        if self.track and self.db.track(self.track["track_id"]):
+            self.db.save_playback(self.track["track_id"], self.position,
+                                  "playing" if self.playing else "paused")
+
+    def refresh_track(self):
+        """Relit le morceau courant (album, pochette, favori mis à jour)."""
+        if self.track:
+            updated = self.db.track(self.track["track_id"])
+            if updated and updated != self.track:
+                self.track = updated
+                self.track_changed.emit(updated)
+
+    # -- événements ------------------------------------------------------------
+    def _on_playable(self, track_id, source):
+        if not self.track or self.track["track_id"] != track_id:
+            return
+        url = QUrl(source) if source.startswith("http://") else QUrl.fromLocalFile(source)
+        self.loaded = True
+        self.media.setSource(url)
+        if self._want_play:
+            self.media.play()
+        self.status.emit("")
+
+    def _on_download_failed(self, track_id, message):
+        if self.track and self.track["track_id"] == track_id:
+            self._want_play = False
+            self.status.emit(message)
+
+    def _on_position(self, position):
+        if self.loaded:
+            self.position_changed.emit(position, self.duration)
+
+    def _on_media_status(self, status):
+        ready = (QMediaPlayer.LoadedMedia, QMediaPlayer.BufferedMedia)
+        if status in ready and self._seek_to and self.loaded:
+            position, self._seek_to = self._seek_to, 0      # reprise à la position sauvegardée
+            self.media.setPosition(position)
+        if status == QMediaPlayer.EndOfMedia:
+            self._errors = 0
+            # Différé : on ne change pas de source depuis le signal du lecteur.
+            QTimer.singleShot(0, lambda: self.next(automatic=True))
+        elif status == QMediaPlayer.BufferedMedia:
+            self._errors = 0
+
+    def _on_error(self, error, message):
+        if error == QMediaPlayer.NoError:
+            return
+        self.loaded = False
+        self.status.emit(f"Lecture impossible : {message}")
+        self._errors += 1
+        if self._errors < 3:          # évite de parcourir toute la file en boucle
+            QTimer.singleShot(0, self.next)
