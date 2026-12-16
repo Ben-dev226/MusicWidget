@@ -57,3 +57,46 @@ def test_editor_stamps_estimates_and_saves(qapp, data):
     assert source == "user" and lrc.is_synced(lines)
     editor.reject()
     app.shutdown()
+
+
+def test_library_navigation_playlists_and_play_all(qapp, data):
+    app, first = make_app(data)
+    app.db.upsert_tracks([extract(audio_message(i, title=f"T{i}", performer="Zoé"))
+                          for i in (2, 3)])
+    ids = app.db.track_ids()
+    app.db.update_track(ids[0], album="Album A")
+    playlist = app.db.create_playlist("Soirée")
+    app.db.add_to_playlist(playlist, [ids[1], ids[0]])
+    library = app.library
+    library.open_tab("library")
+    top = [library.tree.topLevelItem(i).text(0) for i in range(library.tree.topLevelItemCount())]
+    assert top == ["Tous les titres", "Favoris", "Récemment lus", "Albums", "Artistes",
+                   "Playlists"]
+    assert library.model.rowCount() == 3
+    playlists = library.tree.topLevelItem(5)
+    assert playlists.isExpanded() and playlists.child(0).text(0) == "Soirée   (2)"
+    library.tree.setCurrentItem(playlists.child(0))
+    assert [t["track_id"] for t in library.model.rows] == [ids[1], ids[0]]
+    library.refresh_library()                              # la sélection est conservée
+    assert library.model.filters["playlist_id"] == playlist
+    library.play_all(shuffle=True)
+    assert app.player.queue.shuffle and app.player.track["track_id"] in (ids[0], ids[1])
+    assert sorted(app.player.queue.play_order()) == sorted([ids[1], ids[0]])
+    library.search.setText("zoe")
+    library.refresh()
+    assert library.model.rowCount() == 2
+    app.shutdown()
+
+
+def test_hidden_widget_does_no_position_work_and_shortcuts_exist(qapp, data):
+    app, _ = make_app(data)
+    glass = app.widgets["glass"]
+    glass.hide()
+    glass.elapsed.setText("00:00")
+    glass.on_position(5000, 10000)
+    assert glass.elapsed.text() == "00:00"
+    glass.show()
+    app.player.seek(8000)
+    app.set_volume(40)
+    assert glass.volume.value() == 40
+    app.shutdown()

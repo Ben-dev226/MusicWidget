@@ -82,3 +82,40 @@ class PlayQueue:
         elif self.repeat == "all":
             self.cursor = len(self.order) - 1
         return self.current
+
+    # -- ajouts 1.1 ----------------------------------------------------------
+    def peek_next(self):
+        """Morceau qui suivra à la fin de celui-ci (pour le préchargement), sans avancer."""
+        if self.cursor < 0 or self.repeat == "one":
+            return None
+        if self.cursor + 1 < len(self.order):
+            return self.ids[self.order[self.cursor + 1]]
+        if self.repeat == "all" and self.order:
+            return self.ids[self.order[0]]
+        return None
+
+    def play_order(self) -> list[int]:
+        return [self.ids[i] for i in self.order]
+
+    def restore(self, play_order: list[int], cursor: int):
+        """Recharge une file enregistrée (déjà dans l'ordre de lecture)."""
+        self.ids = list(play_order)
+        self.order = list(range(len(self.ids)))
+        self.cursor = cursor if 0 <= cursor < len(self.ids) else -1
+
+    def reorder_upcoming(self, new_offsets: list[int]):
+        """new_offsets : positions (dans « à suivre ») dans leur nouvel ordre."""
+        start = self.cursor + 1
+        part = self.order[start:start + len(new_offsets)]
+        if sorted(new_offsets) != list(range(len(part))):
+            return
+        self.order[start:start + len(part)] = [part[o] for o in new_offsets]
+
+    def jump(self, offset: int):
+        """Se place sur le morceau « à suivre » numéro offset ; renvoie son identifiant."""
+        position = self.cursor + 1 + offset
+        if not self.cursor < position < len(self.order):
+            return None
+        self.cursor = position
+        return self.current
+

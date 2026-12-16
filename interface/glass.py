@@ -177,6 +177,8 @@ class GlassWidget(FloatingWidget):
             icons.icon("heart_full", "#ff5c8a") if favorite else icons.icon("heart"))
 
     def on_position(self, position, duration):
+        if not self.isVisible():      # masqué : aucun travail inutile en arrière-plan
+            return
         self.seek.follow(position, duration)
         self.elapsed.setText(clock(position))
         self.total.setText(f"/ {clock(duration)}")
@@ -221,6 +223,8 @@ class GlassWidget(FloatingWidget):
         menu.addAction("File d'attente", lambda: self.app.open_library(tab="queue"))
         menu.addAction("Modifier les paroles", self.app.open_editor)
         menu.addAction("Rechercher à nouveau les paroles", self.app.search_lyrics_again)
+        self.app.current_playlist_menu(menu)
+        self.app.add_player_actions(menu)
         if self.app.db.get("genius_token"):
             menu.addAction("Ouvrir la page Genius", self.app.open_genius)
         menu.addSeparator()

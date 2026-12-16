@@ -3,9 +3,10 @@ import threading
 
 from PySide6.QtCore import QObject, Qt, QTimer, QUrl, Signal
 from PySide6.QtGui import QDesktopServices, QIcon
-from PySide6.QtWidgets import QApplication, QMenu, QMessageBox, QSystemTrayIcon
+from PySide6.QtWidgets import QApplication, QInputDialog, QMenu, QMessageBox, QSystemTrayIcon
 
 from core import windows
+from core.sleep import SleepTimer
 from core.paths import data_dir
 from database.db import Database
 from interface import icons, theme
@@ -21,6 +22,7 @@ from lyrics.store import LyricsStore
 from music.player import Player
 from music.stream import StreamServer
 from telegram.client import TdClient
+from telegram.covers import CoverFetcher
 from telegram.downloader import Downloader
 from telegram.indexer import Indexer
 from telegram.session import TelegramSession
@@ -42,6 +44,8 @@ class MusicWidgetApp(QObject):
         self.indexer = Indexer(self.session, self.db, self)
         self.downloader = Downloader(self.session, self.db, self.server, self)
         self.player = Player(self.db, self.downloader, self)
+        self.covers = CoverFetcher(self.session, self.db, self)
+        self.sleep = SleepTimer(self.player, self)
         self.store = LyricsStore(self.db)
         self.lyrics = LyricsService(self.db, self.store, self)
 
@@ -49,6 +53,9 @@ class MusicWidgetApp(QObject):
         self.player.track_changed.connect(self._on_track)
         self.session.error.connect(self._on_session_error)
         self.downloader.completed.connect(self._on_downloaded)
+        self.downloader.cover_ready.connect(self._on_cover)
+        self.covers.fetched.connect(lambda _: self.player.refresh_track())
+        self.lyrics.changed.connect(self._on_lyrics_changed)
         self.session.state_changed.connect(self._on_session_state)
 
         self.widgets = {"glass": GlassWidget(self), "zen": ZenWidget(self)}
@@ -87,6 +94,7 @@ class MusicWidgetApp(QObject):
     def _on_session_state(self, state, _detail):
         self.library.refresh_account()
         if state == "ready":
+            self.covers.resume()
             if self.indexer.chat_id is None:
                 self.login.open_current()
             else:
@@ -101,6 +109,7 @@ class MusicWidgetApp(QObject):
 
     def log_out(self):
         self.indexer.stop()
+        self.covers.clear()
         self.player.stop()
         self.db.set("channel_id", None)
         self.library.channels.clear()
@@ -129,6 +138,13 @@ class MusicWidgetApp(QObject):
             self._lyrics_track = track["track_id"]
             self.lyrics.load(track)
 
+    def _on_cover(self, _track_id):
+        self.player.refresh_track()
+        self.library.schedule_refresh()
+
+    def _on_lyrics_changed(self, *_):
+        self.player.refresh_track()          # un album trouvé en ligne apparaît aussitôt
+
     def _on_downloaded(self, track_id):
         self.player.refresh_track()
         limit = self.db.get("cache_limit_gb", 0)
@@ -137,7 +153,11 @@ class MusicWidgetApp(QObject):
             self.downloader.clear_cache(limit * 1024 ** 3, keep=current)
 
     def set_volume(self, value):
+        value = max(0, min(100, int(value)))
         self.player.set_volume(value)
+        glass = getattr(self, "widgets", {}).get("glass")
+        if glass and glass.volume.value() != value:      # raccourcis clavier
+            glass.volume.setValue(value)
 
     def enqueue(self, tracks, next_up=False):
         for track in (reversed(tracks) if next_up else tracks):
@@ -162,6 +182,76 @@ class MusicWidgetApp(QObject):
     def clear_cache(self):
         self.player.stop()
         self.downloader.clear_cache(0)
+
+    # -- playlists --------------------------------------------------------------------
+    def new_playlist(self, track_ids=None, parent=None):
+        name, ok = QInputDialog.getText(parent or self.library, "Nouvelle playlist", "Nom :")
+        if not ok:
+            return
+        playlist_id = self.db.create_playlist(name)
+        if playlist_id is None:
+            QMessageBox.information(parent or self.library, "Playlist",
+                                    "Nom vide ou déjà utilisé.")
+            return
+        if track_ids:
+            self.db.add_to_playlist(playlist_id, track_ids)
+        self.library.refresh_library()
+
+    def rename_playlist(self, playlist_id):
+        name, ok = QInputDialog.getText(self.library, "Renommer la playlist", "Nouveau nom :")
+        if ok and not self.db.rename_playlist(playlist_id, name):
+            QMessageBox.information(self.library, "Playlist", "Nom vide ou déjà utilisé.")
+        self.library.refresh_library()
+
+    def delete_playlist(self, playlist_id, parent=None):
+        if QMessageBox.question(parent or self.library, "Supprimer la playlist",
+                                "Supprimer cette playlist ? Les morceaux restent dans la "
+                                "bibliothèque.") == QMessageBox.Yes:
+            self.db.delete_playlist(playlist_id)
+            self.library.refresh_library()
+
+    def playlist_menu(self, menu, track_ids):
+        sub = menu.addMenu("Ajouter à la playlist")
+        for playlist in self.db.playlists():
+            sub.addAction(playlist["name"], lambda p=playlist["playlist_id"]: (
+                self.db.add_to_playlist(p, track_ids), self.library.refresh_library()))
+        if sub.actions():
+            sub.addSeparator()
+        sub.addAction("Nouvelle playlist…", lambda: self.new_playlist(track_ids))
+
+    def add_player_actions(self, menu):
+        """Minuteur, vitesse et playlist du morceau en cours (menus des widgets et de l'icône)."""
+        sleep = menu.addMenu("Minuteur de sommeil")
+        speed = menu.addMenu("Vitesse de lecture")
+        sleep.aboutToShow.connect(lambda: self._fill_sleep(sleep))
+        speed.aboutToShow.connect(lambda: self._fill_rate(speed))
+        self._fill_sleep(sleep)
+        self._fill_rate(speed)
+
+    def _fill_sleep(self, sub):
+        sub.clear()
+        if self.sleep.active:
+            sub.addAction(self.sleep.text()).setEnabled(False)
+            sub.addAction("Annuler le minuteur", self.sleep.cancel)
+            sub.addSeparator()
+        for label, minutes in (("15 minutes", 15), ("30 minutes", 30), ("45 minutes", 45),
+                               ("1 heure", 60), ("Fin du morceau", -1)):
+            sub.addAction(label, lambda m=minutes: self.set_sleep(m))
+
+    def _fill_rate(self, sub):
+        sub.clear()
+        for value in (0.75, 1.0, 1.25, 1.5, 2.0):
+            action = sub.addAction(f"{value:g}×", lambda v=value: self.player.set_rate(v))
+            action.setCheckable(True)
+            action.setChecked(abs(self.player.rate - value) < 0.01)
+
+    def set_sleep(self, minutes):
+        if minutes == 0:
+            self.sleep.cancel()
+        elif minutes < 0:
+            self.sleep.at_end_of_track()
+        else:
+            self.sleep.start(minutes)
 
     def search_lyrics_again(self):
         if self.player.track:
@@ -249,6 +339,8 @@ class MusicWidgetApp(QObject):
         menu.setStyleSheet(theme.FLOATING)
         menu.addAction("Modifier les paroles", self.open_editor)
         menu.addAction("Bibliothèque", self.open_library)
+        self.current_playlist_menu(menu)
+        self.add_player_actions(menu)
         for key, label in MODES.items():
             action = menu.addAction(label, lambda k=key: self.set_widget_mode(widget.name, k))
             action.setCheckable(True)
@@ -259,6 +351,11 @@ class MusicWidgetApp(QObject):
         menu.addAction("Masquer ce widget",
                        lambda: self.set_widget_visible(widget.name, False))
         return menu
+
+    def current_playlist_menu(self, menu):
+        track = self.player.track
+        if track:
+            self.playlist_menu(menu, [track["track_id"]])
 
     def _on_hotkey(self, name):
         {"widgets": self.toggle_all_widgets, "passthrough": self.toggle_passthrough,
@@ -288,6 +385,7 @@ class MusicWidgetApp(QObject):
                                                  self.toggle_passthrough)
         self.passthrough_action.setCheckable(True)
         menu.addAction("Bibliothèque et réglages", self.open_library)
+        self.add_player_actions(menu)
         menu.addSeparator()
         menu.addAction("Quitter complètement", self.quit)
         self._tray_menu = menu
@@ -334,6 +432,7 @@ class MusicWidgetApp(QObject):
         self._autosave.stop()
         self._resync.stop()
         self.indexer.stop()
+        self.covers.clear()
         for widget in self.widgets.values():
             widget._save_geometry()
         self.player.stop()

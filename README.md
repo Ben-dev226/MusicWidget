@@ -33,6 +33,18 @@ Les minutes GitHub Actions d'un dépôt privé sont décomptées de votre quota.
    `api_id` et `api_hash`. Ne les mettez jamais dans le dépôt : l'application les demande.
 3. Saisissez numéro, code, mot de passe 2FA éventuel, puis choisissez le canal.
 
+## Nouveautés de la 1.1
+
+- **Bibliothèque** : navigation par albums, artistes, favoris, récemment lus et **playlists**
+  (clic droit : créer, renommer, supprimer, ajouter, réordonner) ; pochettes affichées ; la
+  recherche ignore les accents et la casse.
+- **Préchargement** : pendant qu'un morceau joue, le suivant se télécharge discrètement.
+- **File d'attente** persistante (elle revient au prochain lancement), réordonnable par
+  glisser-déposer, enregistrable en playlist.
+- **Minuteur de sommeil** (15 min à 1 h, ou fin du morceau) et **vitesse** de lecture.
+- **Économie de ressources** : widgets masqués = aucun calcul, moins d'écritures disque.
+- Mise à jour depuis la 1.0 : la base est migrée automatiquement, rien n'est perdu.
+
 ## Utilisation
 
 | Action | Commande |
@@ -44,13 +56,21 @@ Les minutes GitHub Actions d'un dépôt privé sont décomptées de votre quota.
 | Ignorer la souris (oui / non) | Ctrl+Alt+T |
 | Lecture / pause | Ctrl+Alt+P ou touches multimédia |
 | Éditeur : lecture / marquer la ligne | F5 / F8 |
+| Dans un widget | Espace lecture/pause, ← → ±5 s, ↑ ↓ volume, N / P suivant / précédent |
+| Minuteur, vitesse, playlist | Menu « ⋮ » du widget Glass, clic droit sur Zen, ou icône de la zone de notification |
 
 La croix d'un widget demande : réduire ou quitter. La fermeture de la bibliothèque ou de
 l'éditeur ferme seulement cette fenêtre.
 
 Données : `%LOCALAPPDATA%\MusicWidget` (conservées lors des mises à jour).
 
-## Limites connues de la version 1.0
+## Limites connues
+
+- **Albums** : Telegram ne fournit pas l'album. Il est connu une fois le morceau lu (tags du
+  fichier) ou ses paroles trouvées ; les autres sont rangés dans « Sans album ».
+- **Pochettes** : chargées pour les lignes affichées ; certains fichiers n'en ont pas.
+- **Playlists** : un morceau n'y figure qu'une fois.
+- **Pas** de lecture sans silence entre morceaux (gapless), d'égaliseur ni de bandeau média Windows.
 
 - **Lecture progressive** : MP3, OGG, FLAC et AAC démarrent pendant le téléchargement ; les
   M4A/MP4 et WAV démarrent une fois complets. Avancer au-delà de la partie reçue fait patienter.

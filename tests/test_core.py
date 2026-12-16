@@ -6,7 +6,7 @@ from core import secrets
 from database.db import Database
 from lyrics import estimate, lrc, providers
 from lyrics.store import LyricsStore
-from music import metadata
+from music import metadata, output
 from music.queue import PlayQueue
 from tests.fakes import audio_message
 
@@ -59,7 +59,7 @@ def test_lrclib_prefers_synced_with_matching_duration():
 def test_lrclib_drops_timestamps_of_a_different_length_and_handles_nothing():
     other = [{"duration": 207, "syncedLyrics": "[00:01]x", "plainLyrics": "x"}]
     found = providers.search_lrclib("T", "A", 200, get_json=lambda u, h=None: other)
-    assert found == {"synced": None, "plain": "x"}
+    assert found == {"synced": None, "plain": "x", "album": ""}
     assert providers.search_lrclib("T", "A", 200, get_json=lambda u, h=None: []) is None
 
 
@@ -126,3 +126,18 @@ def test_queue_shuffle_keeps_current_and_allows_edit():
     assert 9 not in queue.upcoming() and queue.current == 3
     queue.set_shuffle(False)
     assert queue.upcoming() == [4, 5]
+
+
+# -- sortie audio ----------------------------------------------------------------
+def test_output_follows_default_unless_chosen_device_is_plugged():
+    class Device:
+        def __init__(self, name):
+            self.name = name
+
+        def id(self):
+            return self.name.encode()
+
+    speakers, headset = Device("hp"), Device("casque")
+    assert output.choose([speakers, headset], headset, "") is headset
+    assert output.choose([speakers, headset], headset, "hp") is speakers
+    assert output.choose([speakers], speakers, "casque") is speakers

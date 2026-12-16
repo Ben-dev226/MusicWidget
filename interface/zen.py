@@ -65,6 +65,8 @@ class ZenWidget(FloatingWidget):
             icons.icon("heart_full", "#ff5c8a") if favorite else icons.icon("heart"))
 
     def on_position(self, position, duration):
+        if not self.isVisible():
+            return
         self.seek.follow(position, duration)
         self.time.setText(f"{clock(position)} / {clock(duration)}")
         self.view.set_position(position)

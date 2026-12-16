@@ -51,6 +51,9 @@ class LyricsService(QObject):
             self.status.emit(track_id, error or "Aucune parole trouvée")
             return
         self.store.save(track_id, "lrclib", lrc.parse(text))
+        current = self.db.track(track_id)
+        if result.get("album") and current and not current["album"]:
+            self.db.update_track(track_id, album=result["album"])    # complète l'album manquant
         lines, source = self.store.load(track_id)
         self.status.emit(track_id, "")
         self.changed.emit(track_id, lines, source)

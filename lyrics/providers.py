@@ -62,7 +62,7 @@ def choose(candidates: list[dict], duration: int) -> dict | None:
 
 def search_lrclib(title: str, artist: str, duration: int, album: str = "",
                   get_json=_get_json) -> dict | None:
-    """Renvoie {"synced": str|None, "plain": str|None} ou None."""
+    """Renvoie {"synced": str|None, "plain": str|None, "album": str} ou None."""
     title, artist = clean_title(title), primary_artist(artist)
     if not title:
         return None
@@ -85,7 +85,8 @@ def search_lrclib(title: str, artist: str, duration: int, album: str = "",
                        duration)
     if found is None:
         return None
-    return {"synced": found.get("syncedLyrics"), "plain": found.get("plainLyrics")}
+    return {"synced": found.get("syncedLyrics"), "plain": found.get("plainLyrics"),
+            "album": (found.get("albumName") or "").strip()}
 
 
 def genius_page(title: str, artist: str, token: str, get_json=_get_json) -> str | None:

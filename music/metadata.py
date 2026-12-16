@@ -57,6 +57,7 @@ def extract(message: dict) -> dict | None:
         "duration": int(info.get("duration", 0)),
         "file_size": int(file.get("size") or file.get("expected_size") or 0),
         "mime_type": info.get("mime_type", ""),
+        "cover_remote_id": ((thumbnail_file(message) or {}).get("remote") or {}).get("id", ""),
     }
 
 

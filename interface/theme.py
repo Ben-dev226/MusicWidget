@@ -29,8 +29,9 @@ QPushButton {{ background: #1d2a5c; border: 1px solid #3a5ab0; border-radius: 6p
 QPushButton:hover {{ background: #27397a; }}
 QPushButton:default {{ background: {ACCENT}; border-color: {ACCENT}; }}
 QPushButton:disabled {{ color: #6b76a0; }}
-QTableView, QListWidget, QTableWidget {{ background: #131b40; alternate-background-color: #16204a;
+QTableView, QListWidget, QTableWidget, QTreeWidget {{ background: #131b40; alternate-background-color: #16204a;
     border: 1px solid #31447f; selection-background-color: #1c5fae; }}
+QTreeWidget::item {{ padding: 3px 0; }}
 QHeaderView::section {{ background: #18224a; border: none; padding: 6px; }}
 QTabWidget::pane {{ border: 1px solid #31447f; }}
 QTabBar::tab {{ padding: 8px 18px; background: #131b40; }}

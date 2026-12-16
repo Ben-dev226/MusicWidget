@@ -1,4 +1,4 @@
-"""Mode hybride (§4.1) et cache audio (§4.3)."""
+"""Mode hybride (§4.1) et cache audio (§4.3), avec préchargement du morceau suivant."""
 import os
 from pathlib import Path
 
@@ -13,6 +13,7 @@ START_BYTES = 512 * 1024
 # Formats lisibles avant la fin du téléchargement (MP4/M4A placent souvent l'index à la fin).
 PROGRESSIVE = {"audio/mpeg", "audio/mp3", "audio/ogg", "audio/flac", "audio/x-flac",
                "audio/aac", "audio/opus"}
+CURRENT_PRIORITY, AHEAD_PRIORITY = 32, 1
 
 
 def cached_path(track: dict) -> str:
@@ -29,7 +30,8 @@ def cached_path(track: dict) -> str:
 class Downloader(QObject):
     playable = Signal(int, str)        # track_id, chemin local ou URL http locale
     progress = Signal(int, int)        # track_id, pourcentage
-    completed = Signal(int)            # track_id
+    completed = Signal(int)            # track_id : fichier audio entièrement téléchargé
+    cover_ready = Signal(int)          # track_id : pochette enregistrée
     failed = Signal(int, str)
 
     def __init__(self, session, db, stream_server, parent=None):
@@ -37,10 +39,17 @@ class Downloader(QObject):
         self.session = session
         self.db = db
         self.server = stream_server
-        self.current = None            # dict du téléchargement demandé
+        self.current = None            # téléchargement demandé par l'utilisateur
+        self.ahead = None              # préchargement du morceau suivant
 
+    # -- lecture demandée -------------------------------------------------------
     def request(self, track: dict):
         self.cancel()
+        # Le morceau demandé était déjà en préchargement : on continue sans le relancer.
+        if self.ahead and self.ahead["track"]["track_id"] != track["track_id"]:
+            self._cancel_ahead()
+        elif self.ahead:
+            self.ahead = None
         path = cached_path(track)
         if path:                       # réutilisation / lecture hors connexion
             self.db.cache_put(track["telegram_file_id"], path, "complete")
@@ -50,7 +59,8 @@ class Downloader(QObject):
             self.failed.emit(track["track_id"],
                              "Morceau non téléchargé : connexion Telegram nécessaire.")
             return
-        job = {"track": track, "file_id": None, "state": None, "started": False}
+        job = {"track": track, "file_id": None, "state": None, "started": False,
+               "noted": False, "percent": -1}
         self.current = job
         # Les file_id TDLib changent d'une session à l'autre : on repart du message.
         self.session.client.send({
@@ -76,7 +86,7 @@ class Downloader(QObject):
         job["file_id"] = file["id"]
         self._fetch_cover(job["track"], reply)
         self.session.client.send({
-            "@type": "downloadFile", "file_id": file["id"], "priority": 32,
+            "@type": "downloadFile", "file_id": file["id"], "priority": CURRENT_PRIORITY,
             "offset": 0, "limit": 0, "synchronous": False,
         }, lambda answer: self._on_download_reply(job, answer))
 
@@ -94,14 +104,69 @@ class Downloader(QObject):
             job["state"].fail()
         self.failed.emit(job["track"]["track_id"], message)
 
+    # -- préchargement -------------------------------------------------------------
+    def prefetch(self, track: dict):
+        """Télécharge discrètement le morceau suivant (priorité basse)."""
+        if not self.session.ready or not self.db.get("prefetch", True) or cached_path(track):
+            return
+        for job in (self.current, self.ahead):
+            if job and job["track"]["track_id"] == track["track_id"]:
+                return
+        self._cancel_ahead()
+        job = {"track": track, "file_id": None}
+        self.ahead = job
+        self.session.client.send({
+            "@type": "getMessage", "chat_id": track["telegram_chat_id"],
+            "message_id": track["telegram_message_id"],
+        }, lambda reply: self._on_ahead_message(job, reply))
+
+    def _cancel_ahead(self):
+        job, self.ahead = self.ahead, None
+        if job and job["file_id"] and self.session.client:
+            self.session.client.send({"@type": "cancelDownloadFile",
+                                      "file_id": job["file_id"], "only_if_pending": False})
+
+    def _on_ahead_message(self, job, reply):
+        if job is not self.ahead:
+            return
+        file = None if reply.get("@type") == "error" else metadata.message_file(reply)
+        if file is None:
+            self.ahead = None
+            return
+        job["file_id"] = file["id"]
+        self.session.client.send({
+            "@type": "downloadFile", "file_id": file["id"], "priority": AHEAD_PRIORITY,
+            "offset": 0, "limit": 0, "synchronous": False,
+        }, lambda answer: self._on_file(answer) if answer.get("@type") != "error" else None)
+
+    # -- mises à jour TDLib --------------------------------------------------------
     def on_update(self, event: dict):
         if event.get("@type") == "updateFile":
             self._on_file(event["file"])
 
     def _on_file(self, file: dict):
         job = self.current
-        if not job or file.get("id") != job["file_id"]:
-            return
+        if job and file.get("id") == job["file_id"]:
+            self._on_current_file(job, file)
+        elif self.ahead and file.get("id") == self.ahead["file_id"]:
+            self._on_ahead_file(file)
+
+    def _finish_file(self, track, path):
+        """Fichier complet : enregistre l'emplacement, lit les tags, prévient."""
+        self.db.update_track(track["track_id"], local_path=path, file_size=os.path.getsize(path))
+        self.db.cache_put(track["telegram_file_id"], path, "complete")
+        self._apply_tags(track["track_id"], path)
+
+    def _on_ahead_file(self, file: dict):
+        local = file.get("local", {})
+        path = local.get("path", "")
+        if local.get("is_downloading_completed") and path:
+            track = self.ahead["track"]
+            self.ahead = None
+            self._finish_file(track, path)
+            self.completed.emit(track["track_id"])
+
+    def _on_current_file(self, job, file: dict):
         track = job["track"]
         local = file.get("local", {})
         size = file.get("size") or file.get("expected_size") or track["file_size"]
@@ -109,21 +174,21 @@ class Downloader(QObject):
         if local.get("is_downloading_completed") and path:
             if job["state"]:
                 job["state"].update(path, job["state"].size)
-            self.db.update_track(track["track_id"], local_path=path,
-                                 file_size=os.path.getsize(path))
-            self.db.cache_put(track["telegram_file_id"], path, "complete")
-            self._apply_tags(track["track_id"], path)
+            self._finish_file(track, path)
             self.current = None
             self.progress.emit(track["track_id"], 100)
-            self.completed.emit(track["track_id"])
             if not job["started"]:
                 self.playable.emit(track["track_id"], path)
+            self.completed.emit(track["track_id"])
             return
         prefix = local.get("downloaded_prefix_size", 0) if not local.get("download_offset") else 0
         if size:
-            self.progress.emit(track["track_id"],
-                               int(100 * local.get("downloaded_size", 0) / size))
-        if path:
+            percent = int(100 * local.get("downloaded_size", 0) / size)
+            if percent != job["percent"]:
+                job["percent"] = percent
+                self.progress.emit(track["track_id"], percent)
+        if path and not job["noted"]:        # une seule écriture, pas une par mise à jour
+            job["noted"] = True
             self.db.cache_put(track["telegram_file_id"], path, "partial")
         # Le flux HTTP exige la taille exacte (file.size), pas une estimation.
         exact = file.get("size", 0)
@@ -147,7 +212,7 @@ class Downloader(QObject):
             current = self.db.track(track["track_id"])
             if path and os.path.isfile(path) and current and not current["cover_path"]:
                 self._save_cover(track["track_id"], Path(path).read_bytes())
-                self.completed.emit(track["track_id"])
+                self.cover_ready.emit(track["track_id"])
 
         self.session.client.send({"@type": "downloadFile", "file_id": thumb["id"], "priority": 1,
                                   "offset": 0, "limit": 0, "synchronous": True}, done)

@@ -17,3 +17,5 @@ chatListMain = ChatList;
 chatListArchive = ChatList;
 searchMessagesFilterAudio = SearchMessagesFilter;
 searchMessagesFilterDocument = SearchMessagesFilter;
+fileTypeThumbnail = FileType;
+getRemoteFile remote_file_id:string file_type:FileType = File;

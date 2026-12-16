@@ -1,6 +1,6 @@
 """Comportements communs aux widgets (§7.3 à §7.5)."""
 from PySide6.QtCore import QEvent, QRect, Qt, QTimer
-from PySide6.QtGui import QColor, QGuiApplication, QLinearGradient, QPainter, QPen
+from PySide6.QtGui import QColor, QGuiApplication, QKeySequence, QLinearGradient, QPainter, QPen, QShortcut
 from PySide6.QtWidgets import (QAbstractButton, QApplication, QLabel, QSizeGrip, QSlider, QToolButton,
                                QWidget)
 
@@ -102,6 +102,7 @@ class FloatingWidget(QWidget):
         self._restore_geometry()
         self.apply_flags()
 
+        self._shortcuts()
         app.player.track_changed.connect(self.on_track)
         app.player.position_changed.connect(self.on_position)
         app.player.playing_changed.connect(self.on_playing)
@@ -114,6 +115,18 @@ class FloatingWidget(QWidget):
     def on_position(self, position, duration): ...
     def on_playing(self, playing): ...
     def rescale(self, scale): ...
+
+    def _shortcuts(self):
+        """Raccourcis quand le widget a le focus (les globaux restent Ctrl+Alt+…)."""
+        player = self.app.player
+        keys = {"Space": player.toggle, "Left": lambda: player.seek(player.position - 5000),
+                "Right": lambda: player.seek(player.position + 5000),
+                "Up": lambda: self.app.set_volume(self.app.db.get("volume", 80) + 5),
+                "Down": lambda: self.app.set_volume(self.app.db.get("volume", 80) - 5),
+                "N": player.next, "P": player.previous}
+        for key, action in keys.items():
+            QShortcut(QKeySequence(key), self, activated=action).setContext(
+                Qt.WidgetWithChildrenShortcut)
 
     # -- paroles -----------------------------------------------------------------
     def on_lyrics(self, track_id, lines, source):
