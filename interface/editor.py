@@ -23,12 +23,18 @@ class LyricsEditor(QDialog):
         self.setStyleSheet(theme.WINDOW)
         self.resize(760, 640)
         layout = QVBoxLayout(self)
+        layout.setContentsMargins(22, 20, 22, 16)
+        layout.setSpacing(10)
 
         def row(*specs):
             box = QHBoxLayout()
+            box.setSpacing(8)
             for text, slot in specs:
                 b = QPushButton(text)
                 b.setAutoDefault(False)
+                b.setCursor(Qt.PointingHandCursor)
+                if text == "Enregistrer":
+                    b.setObjectName("primary")
                 b.clicked.connect(lambda _=False, s=slot: s())
                 box.addWidget(b)
             layout.addLayout(box)
@@ -40,6 +46,9 @@ class LyricsEditor(QDialog):
         transport.addWidget(self.clock)
 
         self.table = QTableWidget(0, 2)
+        self.table.verticalHeader().setDefaultSectionSize(34)
+        self.table.setCornerButtonEnabled(False)
+        self.table.setShowGrid(False)
         self.table.setHorizontalHeaderLabels(["Temps (mm:ss.cc)", "Paroles"])
         self.table.setSelectionBehavior(QAbstractItemView.SelectRows)
         self.table.horizontalHeader().setSectionResizeMode(1, QHeaderView.Stretch)
@@ -63,6 +72,7 @@ class LyricsEditor(QDialog):
         note = QLabel("L'estimation automatique est un calcul à partir du texte et de la durée, "
                       "pas une reconnaissance du chant : vérifiez et corrigez.")
         note.setWordWrap(True)
+        note.setObjectName("muted")
         layout.addWidget(note)
 
         for key, slot in (("F5", self.toggle), ("F8", self.stamp),

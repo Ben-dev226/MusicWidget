@@ -33,6 +33,26 @@ Les minutes GitHub Actions d'un dépôt privé sont décomptées de votre quota.
    `api_id` et `api_hash`. Ne les mettez jamais dans le dépôt : l'application les demande.
 3. Saisissez numéro, code, mot de passe 2FA éventuel, puis choisissez le canal.
 
+## Nouveautés de la 1.2.1 : bot de recherche
+
+- **Réglages → Bot de recherche** : indiquez un bot *inline* que vous contrôlez (par exemple
+  relié à votre propre serveur de stockage). Le bouton **Ajouter** de la bibliothèque ouvre une
+  recherche ; le titre choisi est envoyé dans le canal de la bibliothèque, puis indexé.
+- Il faut avoir déjà démarré le bot dans Telegram, et pouvoir écrire dans le canal.
+- Non vérifié avec un vrai bot : seul le dialogue avec TDLib est testé (requêtes validées
+  contre le schéma officiel).
+
+## Nouveautés de la 1.2 : refonte graphique
+
+- **Couleur d'accent qui suit la pochette** du morceau en cours (widgets, boutons, sélection).
+- **Fenêtre principale** : barre latérale, liste avec grandes pochettes, **grilles d'albums,
+  d'artistes et de playlists**, barre de lecture toujours visible, réglages en cartes avec
+  interrupteurs.
+- **Widgets Glass et Zen** redessinés (boutons vectoriels, halo, fond flou de la pochette en
+  Zen, commandes qui se révèlent au survol).
+- Limite connue : le flou *réel* des fenêtres situées derrière un widget (effet acrylique de
+  Windows) n'est pas inclus ; le style de verre est simulé par un dégradé et la pochette floutée.
+
 ## Nouveautés de la 1.1
 
 - **Bibliothèque** : navigation par albums, artistes, favoris, récemment lus et **playlists**

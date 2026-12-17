@@ -92,7 +92,7 @@ def test_playlists_order_duplicates_and_cascade(data):
     db.move_in_playlist(playlist, ids[0], -1)
     db.move_in_playlist(playlist, ids[0], -1)             # déjà en tête : sans effet
     assert db.track_ids(playlist_id=playlist) == [ids[0], ids[2]]
-    assert db.playlists() == [{"playlist_id": playlist, "name": "Soirée", "n": 2}]
+    assert [(p["name"], p["n"]) for p in db.playlists()] == [("Soirée", 2)]
     db.remove_from_playlist(playlist, [ids[0]])
     db.delete_messages(-100, [1])                          # le message disparaît du canal
     assert db.track_ids(playlist_id=playlist) == []

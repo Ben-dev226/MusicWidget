@@ -13,8 +13,14 @@ class LoginDialog(QDialog):
         self.session = app.session
         self.setWindowTitle("MusicWidget — Connexion Telegram")
         self.setStyleSheet(theme.WINDOW)
-        self.resize(460, 380)
+        self.resize(480, 400)
         layout = QVBoxLayout(self)
+        layout.setContentsMargins(28, 24, 28, 20)
+        layout.setSpacing(10)
+        title = QLabel("Connexion Telegram")
+        title.setObjectName("h1")
+        title.setStyleSheet("font-size: 18pt;")
+        layout.addWidget(title)
         self.stack = QStackedWidget()
         layout.addWidget(self.stack)
         self.error = QLabel()
@@ -23,7 +29,7 @@ class LoginDialog(QDialog):
         layout.addWidget(self.error)
         self.pages = {}
 
-        intro = ('Créez vos identifiants sur <a style="color:#6cc0ff" '
+        intro = ('Créez vos identifiants sur <a style="color:#8cc8ff" '
                  'href="https://my.telegram.org">my.telegram.org</a> → « API development '
                  'tools », puis recopiez-les ici. Ils restent sur ce PC.')
         self.api_id, self.api_hash = self._page(
@@ -40,6 +46,7 @@ class LoginDialog(QDialog):
                                       lambda: self.session.submit_password(self.password.text()))
         self.hint = self.pages["need_password"].findChild(QLabel)
         back = QPushButton("Modifier api_id / api_hash")
+        back.setObjectName("flat")
         back.setAutoDefault(False)
         back.clicked.connect(lambda _=False: self.session.reset_credentials())
         self.pages["need_phone"].layout().addWidget(back)
@@ -50,6 +57,7 @@ class LoginDialog(QDialog):
         self.channel_list = QListWidget()
         inner.addWidget(self.channel_list)
         choose = QPushButton("Utiliser ce canal")
+        choose.setObjectName("primary")
         choose.clicked.connect(self._choose)
         self.channel_list.itemDoubleClicked.connect(lambda _: self._choose())
         inner.addWidget(choose)
@@ -67,6 +75,8 @@ class LoginDialog(QDialog):
     def _page(self, state, text, fields, submit):
         page = QWidget()
         layout = QVBoxLayout(page)
+        layout.setContentsMargins(0, 6, 0, 0)
+        layout.setSpacing(12)
         label = QLabel(text)
         label.setWordWrap(True)
         label.setOpenExternalLinks(True)
@@ -80,6 +90,8 @@ class LoginDialog(QDialog):
             layout.addWidget(edit)
             edits.append(edit)
         ok = QPushButton("Continuer")
+        ok.setObjectName("primary")
+        ok.setCursor(Qt.PointingHandCursor)
         ok.setAutoDefault(False)
         ok.clicked.connect(lambda _=False: (self.error.clear(), submit()))
         layout.addWidget(ok)

@@ -19,3 +19,6 @@ searchMessagesFilterAudio = SearchMessagesFilter;
 searchMessagesFilterDocument = SearchMessagesFilter;
 fileTypeThumbnail = FileType;
 getRemoteFile remote_file_id:string file_type:FileType = File;
+searchPublicChat username:string = Chat;
+getInlineQueryResults bot_user_id:int53 chat_id:int53 user_location:location query:string offset:string = InlineQueryResults;
+sendInlineQueryResultMessage chat_id:int53 topic_id:MessageTopic reply_to:InputMessageReplyTo options:messageSendOptions query_id:int64 result_id:string hide_via_bot:Bool = Message;

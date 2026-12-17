@@ -3,6 +3,7 @@ from PySide6.QtCore import QEasingCurve, QRectF, Qt, QVariantAnimation, Signal
 from PySide6.QtGui import QColor, QFont, QFontMetricsF, QPainter, QPen
 from PySide6.QtWidgets import QWidget
 
+from interface import design
 from lyrics import lrc
 
 
@@ -23,6 +24,7 @@ class LyricsView(QWidget):
         self._animation.setEasingCurve(QEasingCurve.OutCubic)
         self._animation.valueChanged.connect(self._set_offset)
         self.setMinimumHeight(90)
+        design.theme.changed.connect(self.update)
 
     def set_lines(self, lines, message="Aucune parole"):
         self.lines, self.message, self.index = lines, message, -1
@@ -56,7 +58,7 @@ class LyricsView(QWidget):
     # -- mise en page --------------------------------------------------------
     def _font(self, current: bool) -> QFont:
         font = QFont(self.font())
-        base = (20 if current else 15) if self.zen else (13 if current else 12)
+        base = (25 if current else 16) if self.zen else (14 if current else 12.5)
         font.setPointSizeF(base * self.scale)
         font.setBold(current)
         return font
@@ -110,9 +112,13 @@ class LyricsView(QWidget):
                 continue
             current = synced and number == self.index
             if current and not self.zen:
-                painter.setPen(QPen(QColor("#1b95ff"), 1.5))
-                painter.setBrush(QColor(27, 149, 255, 55))
-                painter.drawRoundedRect(area.adjusted(-8, 1, 8, -1), 12, 12)
+                accent = design.theme.accent
+                fill = QColor(accent)
+                fill.setAlpha(58)
+                painter.setPen(QPen(accent.lighter(125), 1.6))
+                painter.setBrush(fill)
+                pill = area.adjusted(-6, 1, 6, -1)
+                painter.drawRoundedRect(pill, min(18, pill.height() / 2), min(18, pill.height() / 2))
             if current:
                 color = QColor("#ffffff")
             else:

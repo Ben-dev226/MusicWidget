@@ -1,4 +1,6 @@
 """Icônes vectorielles dessinées en SVG (aucune dépendance à une police)."""
+from functools import lru_cache
+
 from PySide6.QtCore import QByteArray, QRectF, Qt
 from PySide6.QtGui import QColor, QIcon, QLinearGradient, QPainter, QPixmap
 from PySide6.QtSvg import QSvgRenderer
@@ -23,9 +25,25 @@ _PATHS = {
     "minimize": f'<path {_STROKE} d="M5 12h14"/>',
     "maximize": f'<rect {_STROKE} x="5" y="5" width="14" height="14" rx="2"/>',
     "close": f'<path {_STROKE} d="M6 6l12 12M18 6 6 18"/>',
+    "volume": f'<g {_STROKE}><path d="M4 9.500v5h4l5 4V5.500L8 9.500z"/><path d="M16.500 9a4.200 4.200 0 0 1 0 6M19 6.500a8 8 0 0 1 0 11"/></g>',
+    "library": f'<g {_STROKE}><path d="M5 4v16M10 4v16"/><path d="m14.500 5.500 4.600 14 .1.100"/></g>',
+    "queue": f'<path {_STROKE} d="M4 6h13M4 11h13M4 16h6M15 14v6l5-3z"/>',
+    "disc": f'<g {_STROKE}><circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="2.500"/></g>',
+    "user": f'<g {_STROKE}><circle cx="12" cy="8" r="4"/><path d="M4 20.500c0-4 3.500-6.500 8-6.500s8 2.500 8 6.500"/></g>',
+    "list": f'<path {_STROKE} d="M8.500 6H21M8.500 12H21M8.500 18H21M3.500 6h.01M3.500 12h.01M3.500 18h.01"/>',
+    "plus": f'<path {_STROKE} d="M12 5v14M5 12h14"/>',
+    "clock": f'<g {_STROKE}><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></g>',
+    "grid": f'<g {_STROKE}><rect x="4" y="4" width="6.500" height="6.500" rx="1.500"/><rect x="13.500" y="4" width="6.500" height="6.500" rx="1.500"/><rect x="4" y="13.500" width="6.500" height="6.500" rx="1.500"/><rect x="13.500" y="13.500" width="6.500" height="6.500" rx="1.500"/></g>',
+    "check": f'<path {_STROKE} d="m5 12.500 4.500 4.500L19 7.500"/>',
+    "mic": f'<g {_STROKE}><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5.500 11a6.500 6.500 0 0 0 13 0M12 17.500V21"/></g>',
+    "moon": f'<path {_STROKE} d="M20 14.500A8.500 8.500 0 0 1 9.500 4a8.500 8.500 0 1 0 10.500 10.500z"/>',
+    "edit": f'<path {_STROKE} d="M4 20h4L19 9l-4-4L4 16zM13.500 6.500l4 4"/>',
+    "sync": f'<path {_STROKE} d="M20 11a8 8 0 0 0-14.500-3.500M4 4v4h4M4 13a8 8 0 0 0 14.500 3.500M20 20v-4h-4"/>',
+    "cloud": f'<path {_STROKE} d="M7 18a4.500 4.500 0 0 1-.5-8.960A6 6 0 0 1 18 10.500 3.800 3.800 0 0 1 17.500 18z"/>',
 }
 
 
+@lru_cache(maxsize=512)
 def pixmap(name: str, color: str = "#e8f0ff", size: int = 24) -> QPixmap:
     body = _PATHS[name].replace("{c}", color)
     svg = f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24">{body}</svg>'

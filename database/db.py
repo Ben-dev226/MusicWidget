@@ -160,6 +160,13 @@ class Database:
         where, args, _, source = self._query(chat_id=chat_id, **filters)
         return self.conn.execute(f"SELECT COUNT(*) FROM {source} {where}", args).fetchone()[0]
 
+    def summary(self, **filters) -> tuple[int, int]:
+        """(nombre de titres, durée totale en secondes) pour une sélection."""
+        where, args, _, source = self._query(**filters)
+        row = self.conn.execute(
+            f"SELECT COUNT(*), COALESCE(SUM(t.duration), 0) FROM {source} {where}", args).fetchone()
+        return row[0], row[1]
+
     def track(self, track_id):
         row = self.conn.execute("SELECT * FROM tracks WHERE track_id=?", (track_id,)).fetchone()
         return dict(row) if row else None
@@ -245,14 +252,16 @@ class Database:
         """Albums avec nombre de titres ; "" regroupe les morceaux sans album."""
         where, args = ("WHERE telegram_chat_id=?", [chat_id]) if chat_id is not None else ("", [])
         rows = self.conn.execute(
-            f"SELECT album, COUNT(*) AS n FROM tracks {where} GROUP BY album "
+            f"SELECT album, COUNT(*) AS n, MAX(artist) AS artist, MAX(cover_path) AS cover "
+            f"FROM tracks {where} GROUP BY album "
             "ORDER BY album='' , album COLLATE NOCASE", args)
         return [dict(r) for r in rows]
 
     def artists(self, chat_id=None) -> list[dict]:
         where, args = ("WHERE telegram_chat_id=?", [chat_id]) if chat_id is not None else ("", [])
         rows = self.conn.execute(
-            f"SELECT artist, COUNT(*) AS n FROM tracks {where} GROUP BY artist "
+            f"SELECT artist, COUNT(*) AS n, MAX(cover_path) AS cover FROM tracks {where} "
+            "GROUP BY artist "
             "ORDER BY artist='' , artist COLLATE NOCASE", args)
         return [dict(r) for r in rows]
 
@@ -287,8 +296,9 @@ class Database:
 
     def playlists(self) -> list[dict]:
         rows = self.conn.execute(
-            "SELECT l.playlist_id, l.name, COUNT(i.track_id) AS n FROM playlists l "
-            "LEFT JOIN playlist_items i USING (playlist_id) GROUP BY l.playlist_id "
+            "SELECT l.playlist_id, l.name, COUNT(i.track_id) AS n, MAX(t.cover_path) AS cover "
+            "FROM playlists l LEFT JOIN playlist_items i USING (playlist_id) "
+            "LEFT JOIN tracks t ON t.track_id = i.track_id GROUP BY l.playlist_id "
             "ORDER BY l.name COLLATE NOCASE")
         return [dict(r) for r in rows]
 

@@ -9,7 +9,7 @@ from core import windows
 from core.sleep import SleepTimer
 from core.paths import data_dir
 from database.db import Database
-from interface import icons, theme
+from interface import design, icons, theme
 from interface.editor import LyricsEditor
 from interface.floating import MODES
 from interface.glass import GlassWidget
@@ -24,6 +24,7 @@ from music.stream import StreamServer
 from telegram.client import TdClient
 from telegram.covers import CoverFetcher
 from telegram.downloader import Downloader
+from telegram.botsearch import BotSearch
 from telegram.indexer import Indexer
 from telegram.session import TelegramSession
 
@@ -45,6 +46,7 @@ class MusicWidgetApp(QObject):
         self.downloader = Downloader(self.session, self.db, self.server, self)
         self.player = Player(self.db, self.downloader, self)
         self.covers = CoverFetcher(self.session, self.db, self)
+        self.botsearch = BotSearch(self.session, self.indexer, self.db, self)
         self.sleep = SleepTimer(self.player, self)
         self.store = LyricsStore(self.db)
         self.lyrics = LyricsService(self.db, self.store, self)
@@ -123,11 +125,27 @@ class MusicWidgetApp(QObject):
         self.indexer.sync()
         self.library.open_tab("library")
 
+    def open_bot(self):
+        if not hasattr(self, "bot_dialog"):
+            from interface.botdialog import BotDialog
+            self.bot_dialog = BotDialog(self)
+        self.bot_dialog.open_dialog()
+
     def open_login(self):
         self.login.open_current()
 
     # -- lecture et paroles ---------------------------------------------------------------
+    def _apply_accent(self, track):
+        """La couleur d'accent des widgets suit la pochette du morceau en cours."""
+        path = (track or {}).get("cover_path", "")
+        key = (path, design._stamp(path)) if path else None
+        if key != getattr(self, "_accent_key", None):
+            self._accent_key = key
+            design.theme.set_accent(design.dominant_color(path) if path
+                                    else design.DEFAULT_ACCENT)
+
     def _on_track(self, track):
+        self._apply_accent(track)
         if not track:
             return
         label = f"{track['artist']} – {track['title']}".strip(" –")
@@ -158,6 +176,9 @@ class MusicWidgetApp(QObject):
         glass = getattr(self, "widgets", {}).get("glass")
         if glass and glass.volume.value() != value:      # raccourcis clavier
             glass.volume.setValue(value)
+        library = getattr(self, "library", None)
+        if library and library.nowbar.volume.value() != value:
+            library.nowbar.volume.setValue(value)
 
     def enqueue(self, tracks, next_up=False):
         for track in (reversed(tracks) if next_up else tracks):
